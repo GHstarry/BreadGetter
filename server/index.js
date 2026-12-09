@@ -3,12 +3,14 @@ import { requireAuth } from "./middleware/requireAuth.js";
 import express from "express";
 import cors from "cors";
 import { supabase } from "./db.js";
+import tripsRouter from "./routes/trips.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+app.use("/api/trips", tripsRouter);
 
 app.get("/api/health", (req, res)=> {
     res.json({status: "ok", message: "server running"});

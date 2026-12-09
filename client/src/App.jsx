@@ -4,6 +4,7 @@ import { supabase } from "./supabaseClient";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Home from "./pages/Home";
+import TripPage from "./pages/TripPage";
 
 function App() {
   const [session, setSession] = useState(undefined); // undefined means that it is still checking, undefined if logged out, and a object when signed in
@@ -27,6 +28,7 @@ function App() {
         <Route path="/" element={session ? <Home /> : <Navigate to="/login" />} />
         <Route path="/login" element={session ? <Navigate to="/" /> : <Login />} />
         <Route path="/signup" element={session ? <Navigate to="/" /> : <Signup />} />
+        <Route path="/trips/:tripId" element={session ? <TripPage /> : <Navigate to="/login" />} />
       </Routes>
     </BrowserRouter>
   );

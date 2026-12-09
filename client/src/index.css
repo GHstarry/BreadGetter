@@ -11,11 +11,11 @@
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Poppins', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Abril Fatface', Georgia, serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
+  font: 300 18px/145% var(--sans);
   letter-spacing: 0.18px;
   color-scheme: light dark;
   color: var(--text);
@@ -54,6 +54,20 @@ body {
   margin: 0;
 }
 
+/* Form controls don't inherit the page font by default */
+input,
+button,
+select,
+textarea {
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+strong,
+b {
+  font-weight: 500;
+}
+
 #root {
   width: 1126px;
   max-width: 100%;
@@ -69,7 +83,7 @@ body {
 h1,
 h2 {
   font-family: var(--heading);
-  font-weight: 500;
+  font-weight: 400; /* Abril Fatface only comes in one weight */
   color: var(--text-h);
 }
 
