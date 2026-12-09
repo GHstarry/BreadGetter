@@ -1,21 +1,35 @@
-import { useEffect, useState } from "react"; 
+import { useEffect, useState } from "react";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { supabase } from "./supabaseClient";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
+import Home from "./pages/Home";
 
-function App(){
-    const [message, setMessage] = useState("Loading")
+function App() {
+  const [session, setSession] = useState(undefined); // undefined means that it is still checking, undefined if logged out, and a object when signed in
 
-    useEffect(() => {
-        fetch("/api/health")
-        .then((res) => res.json())
-        .then((data) => setMessage(data.message))
-        .catch(() => setMessage("Could not reach server"));
-    }, []);
+  useEffect(() => {
+    // 1. check if the user is already logged in
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
 
-    return (
-        <div style={{ padding: 40, fontFamily: "sans-serif" }}>
-            <h1>BreadGetter</h1>
-            <p>{message}</p>
-        </div>
-    );
+    // 2. future logins and logouts
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+    });
+    return () => subscription.unsubscribe(); // clean up
+  }, []);
+
+  if (session === undefined) return <p>Loading...</p>;
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={session ? <Home /> : <Navigate to="/login" />} />
+        <Route path="/login" element={session ? <Navigate to="/" /> : <Login />} />
+        <Route path="/signup" element={session ? <Navigate to="/" /> : <Signup />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
 export default App;
