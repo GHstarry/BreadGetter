@@ -3,6 +3,8 @@ import { supabase } from "../db.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireTripMember } from "../middleware/requireTripMember.js";
 import itineraryRouter from "./itinerary.js";
+import expensesRouter from "./expenses.js";
+import activityRouter from "./activity.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -93,6 +95,7 @@ router.get("/:tripId", requireTripMember, async (req, res) => {
   res.json({
     ...trip,
     myRole: req.membership.role,
+    myId: req.user.id,
     members: members.map((m) => ({
       id: m.profiles.id,
       display_name: m.profiles.display_name,
@@ -147,4 +150,6 @@ router.delete("/:tripId/members/:userId", requireTripMember, async (req, res) =>
 });
 
 router.use("/:tripId/itinerary", requireTripMember, itineraryRouter);
+router.use("/:tripId/expenses", requireTripMember, expensesRouter);
+router.use("/:tripId/activity", requireTripMember, activityRouter);
 export default router;

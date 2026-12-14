@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import Itinerary from "../components/Itinerary";
+import Expenses from "../components/Expenses";
+import Activity from "../components/Activity";
 
 // "2026-12-09" -> "12/09/2026". Splits the string instead of using Date so the day can't shift with time zones
 function formatDate(iso) {
@@ -14,6 +16,7 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [activityVersion, setActivityVersion] = useState(0); // bumped after expense changes
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -89,6 +92,17 @@ export default function TripPage() {
       </section>
 
       <Itinerary tripId={trip.id} startDate={trip.start_date} endDate={trip.end_date} />
+
+      <Expenses
+        tripId={trip.id}
+        members={trip.members}
+        myId={trip.myId}
+        startDate={trip.start_date}
+        endDate={trip.end_date}
+        onChange={() => setActivityVersion((v) => v + 1)}
+      />
+
+      <Activity tripId={trip.id} version={activityVersion} />
 
       {trip.myRole === "owner" && (
         <section>
