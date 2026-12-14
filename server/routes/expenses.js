@@ -1,10 +1,9 @@
 import { Router } from "express";
 import { supabase } from "../db.js";
 import { isUuid, isDate } from "../utils/validate.js";
-import { splitEvenly } from "../utils/money.js";
+import { splitEvenly, MAX_CENTS } from "../utils/money.js";
 
 const router = Router({ mergeParams: true });
-const MAX_CENTS = 100_000_000; // $1,000,000
 
 // Current members' ids in join order (earliest first). Used for checks and the penny rule.
 async function getMemberIds(tripId) {
@@ -92,7 +91,7 @@ router.get("/", async (req, res) => {
     .select(
       // !expenses_paid_by_fkey: expenses reach profiles two ways (paid_by, and through
       // expense_splits), so name the paid_by link
-      "id, description, amount_cents, currency, spent_on, paid_by, " +
+      "id, description, amount_cents, currency, spent_on, paid_by, is_payment, " +
         "payer:profiles!expenses_paid_by_fkey(display_name), " +
         "expense_splits(user_id, share_cents, profiles(display_name))"
     )
@@ -129,10 +128,22 @@ router.post("/", async (req, res) => {
 
 // PUT /api/trips/:tripId/expenses/:expenseId
 router.put("/:expenseId", async (req, res) => {
-  const { expenseId } = req.params;
+  const { tripId, expenseId } = req.params;
   if (!isUuid(expenseId)) return res.status(404).json({ error: "Expense not found" });
 
-  const { memberIds, error: membersError } = await getMemberIds(req.params.tripId);
+  // Payments (Step 7) have a single fixed share, so they're deleted and re-recorded instead
+  const { data: existing, error: existingError } = await supabase
+    .from("expenses")
+    .select("is_payment")
+    .eq("id", expenseId)
+    .eq("trip_id", tripId)
+    .maybeSingle();
+  if (existingError) return sendDbError(res, existingError);
+  if (existing?.is_payment) {
+    return res.status(400).json({ error: "Payments can't be edited. Delete it and record it again." });
+  }
+
+  const { memberIds, error: membersError } = await getMemberIds(tripId);
   if (membersError) return sendDbError(res, membersError);
 
   const { expense, error: invalid } = cleanExpense(req.body ?? {}, memberIds);

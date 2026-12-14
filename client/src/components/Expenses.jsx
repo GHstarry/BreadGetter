@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { toCents, centsToInput, formatMoney, today } from "../money";
+import Modal from "./Modal";
 
 // "2027-01-05" → "Jan 5"
 function formatDay(day) {
   return new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-// members: [{ id, display_name }], myId: my user id, onChange: called after any save/delete
-export default function Expenses({ tripId, members, myId, startDate, endDate, onChange }) {
+// members: [{ id, display_name }], myId: my user id
+// version: bumped by the parent after any change (here or in Balances), so the list reloads
+// onChange: called after any save/delete
+export default function Expenses({ tripId, members, myId, startDate, endDate, version, onChange }) {
   const allIds = members.map((m) => m.id);
   const emptyForm = {
     description: "",
@@ -23,15 +26,14 @@ export default function Expenses({ tripId, members, myId, startDate, endDate, on
   const [expenses, setExpenses] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null); // null = adding, id = editing
+  const [formOpen, setFormOpen] = useState(false);  // is the modal showing?
   const [error, setError] = useState("");
 
   const base = `/api/trips/${tripId}/expenses`;
 
-  function load() {
+  useEffect(() => {
     apiFetch(base).then(setExpenses).catch((err) => setError(err.message));
-  }
-
-  useEffect(load, [base]);
+  }, [base, version]);
 
   function updateField(e) {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -80,8 +82,8 @@ export default function Expenses({ tripId, members, myId, startDate, endDate, on
       }
       setForm({ ...emptyForm, spent_on: form.spent_on }); // keep the same date for quick entry
       setEditingId(null);
-      load();
-      onChange();
+      setFormOpen(false);
+      onChange(); // bumps version, which reloads this list too
     } catch (err) {
       setError(err.message);
     }
@@ -101,18 +103,28 @@ export default function Expenses({ tripId, members, myId, startDate, endDate, on
       participants: expense.splits.map((s) => s.user_id),
       shares: Object.fromEntries(expense.splits.map((s) => [s.user_id, centsToInput(s.share_cents)])),
     });
+    setFormOpen(true);
   }
 
-  function cancelEdit() {
-    setEditingId(null);
-    setForm(emptyForm);
+  function openAdd() {
+    if (editingId) {
+      // coming from an edit: start a blank form instead of the edited expense
+      setEditingId(null);
+      setForm(emptyForm);
+    }
+    setError("");
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setError("");
   }
 
   async function handleDelete(expense) {
     if (!confirm(`Delete "${expense.description}"?`)) return;
     try {
       await apiFetch(`${base}/${expense.id}`, { method: "DELETE" });
-      load();
       onChange();
     } catch (err) {
       setError(err.message);
@@ -120,91 +132,103 @@ export default function Expenses({ tripId, members, myId, startDate, endDate, on
   }
 
   return (
-    <section style={{ display: "grid", gap: 16 }}>
-      <h2>Expenses</h2>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {expenses.length === 0 && <p>No expenses yet.</p>}
+    <section className="card">
+      <div className="card-header">
+        <h2>Expenses</h2>
+        <button className="add-btn" onClick={openAdd} aria-label="Add an expense" title="Add an expense">+</button>
+      </div>
+      {error && !formOpen && <p className="error">{error}</p>}
+      {expenses.length === 0 && <p className="muted">No expenses yet. Press + to add one.</p>}
 
-      <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 12 }}>
+      <ul className="list card-scroll">
         {expenses.map((exp) => (
-          <li key={exp.id} style={{ display: "flex", gap: 12, alignItems: "baseline" }}>
-            <div style={{ flex: 1 }}>
+          <li key={exp.id} className="row">
+            <div className="grow">
               <strong>{exp.description}</strong> {formatMoney(exp.amount_cents, exp.currency)}
-              <div style={{ fontSize: 14, opacity: 0.7 }}>
-                Paid by {exp.payer_name} on {formatDay(exp.spent_on)}
-              </div>
-              <div style={{ fontSize: 14, opacity: 0.7 }}>
-                {exp.splits.map((s) => `${s.display_name} ${formatMoney(s.share_cents, exp.currency)}`).join(" · ")}
-              </div>
+              {exp.is_payment ? (
+                // A recorded payback: its description is already "Jaden paid Stanley"
+                <div className="muted">Payment on {formatDay(exp.spent_on)}</div>
+              ) : (
+                <>
+                  <div className="muted">Paid by {exp.payer_name} on {formatDay(exp.spent_on)}</div>
+                  <div className="muted">
+                    {exp.splits.map((s) => `${s.display_name} ${formatMoney(s.share_cents, exp.currency)}`).join(" · ")}
+                  </div>
+                </>
+              )}
             </div>
-            <button onClick={() => startEdit(exp)}>Edit</button>
+            {!exp.is_payment && <button onClick={() => startEdit(exp)}>Edit</button>}
             <button onClick={() => handleDelete(exp)}>Delete</button>
           </li>
         ))}
       </ul>
 
-      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 8 }}>
-        <h3>{editingId ? "Edit expense" : "Add an expense"}</h3>
-        <input name="description" placeholder="What for (e.g. Dinner)" value={form.description}
-          onChange={updateField} required />
-        <div style={{ display: "flex", gap: 8 }}>
-          <input name="amount" inputMode="decimal" placeholder="Amount (e.g. 42.50)" value={form.amount}
-            onChange={updateField} required />
-          <input type="date" name="spent_on" value={form.spent_on} onChange={updateField} required
-            max={endDate || undefined} />{/* no min: flights etc. are often paid before the trip */}
-        </div>
-        <label>
-          Paid by{" "}
-          <select name="paid_by" value={form.paid_by} onChange={updateField}>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>{m.display_name}</option>
-            ))}
-          </select>
-        </label>
+      {formOpen && (
+        <Modal title={editingId ? "Edit expense" : "Add an expense"} onClose={closeForm}>
+          <form onSubmit={handleSubmit} className="stack">
+            {error && <p className="error">{error}</p>}
+            <input name="description" placeholder="Enter an event" value={form.description}
+              onChange={updateField} required autoFocus />
+            <div className="row">
+              <input name="amount" inputMode="decimal" placeholder="Amount (e.g. 42.50)" value={form.amount}
+                onChange={updateField} required className="grow" />
+              <input type="date" name="spent_on" value={form.spent_on} onChange={updateField} required
+                max={endDate || undefined} />{/* no min: flights etc. are often paid before the trip */}
+            </div>
+            <label>
+              Paid by{" "}
+              <select name="paid_by" value={form.paid_by} onChange={updateField}>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>{m.display_name}</option>
+                ))}
+              </select>
+            </label>
 
-        <div style={{ display: "flex", gap: 16 }}>
-          <label>
-            <input type="radio" name="split" value="even" checked={form.split === "even"} onChange={updateField} />
-            {" "}Split evenly
-          </label>
-          <label>
-            <input type="radio" name="split" value="custom" checked={form.split === "custom"} onChange={updateField} />
-            {" "}Custom amounts
-          </label>
-        </div>
+            <div className="row" style={{ gap: 16 }}>
+              <label>
+                <input type="radio" name="split" value="even" checked={form.split === "even"} onChange={updateField} />
+                {" "}Split evenly
+              </label>
+              <label>
+                <input type="radio" name="split" value="custom" checked={form.split === "custom"} onChange={updateField} />
+                {" "}Custom amounts
+              </label>
+            </div>
 
-        {form.split === "even" ? (
-          <div style={{ display: "grid", gap: 4 }}>
-            {members.map((m) => (
-              <label key={m.id}>
-                <input type="checkbox" checked={form.participants.includes(m.id)}
-                  onChange={() => toggleParticipant(m.id)} />
-                {" "}{m.display_name}
-              </label>
-            ))}
-          </div>
-        ) : (
-          <div style={{ display: "grid", gap: 4 }}>
-            {members.map((m) => (
-              <label key={m.id}>
-                {m.display_name}{" "}
-                <input inputMode="decimal" placeholder="0.00" value={form.shares[m.id] || ""}
-                  onChange={(e) => updateShare(m.id, e.target.value)} style={{ width: 90 }} />
-              </label>
-            ))}
-            {amountCents !== null && (
-              <p style={{ margin: 0, color: assignedCents === amountCents ? "green" : "crimson" }}>
-                Left to assign: {formatMoney(amountCents - assignedCents)}
-              </p>
+            {form.split === "even" ? (
+              <div className="stack" style={{ gap: 4 }}>
+                {members.map((m) => (
+                  <label key={m.id}>
+                    <input type="checkbox" checked={form.participants.includes(m.id)}
+                      onChange={() => toggleParticipant(m.id)} />
+                    {" "}{m.display_name}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <div className="stack" style={{ gap: 4 }}>
+                {members.map((m) => (
+                  <label key={m.id}>
+                    {m.display_name}{" "}
+                    <input inputMode="decimal" placeholder="0.00" value={form.shares[m.id] || ""}
+                      onChange={(e) => updateShare(m.id, e.target.value)} style={{ width: 90 }} />
+                  </label>
+                ))}
+                {amountCents !== null && (
+                  <p style={{ color: assignedCents === amountCents ? "green" : "crimson" }}>
+                    Left to assign: {formatMoney(amountCents - assignedCents)}
+                  </p>
+                )}
+              </div>
             )}
-          </div>
-        )}
 
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit">{editingId ? "Save changes" : "Add expense"}</button>
-          {editingId && <button type="button" onClick={cancelEdit}>Cancel</button>}
-        </div>
-      </form>
+            <div className="row">
+              <button type="submit">{editingId ? "Save changes" : "Add expense"}</button>
+              <button type="button" onClick={closeForm}>Cancel</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </section>
   );
 }

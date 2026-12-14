@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../supabaseClient";
 import { apiFetch } from "../api";
+import Modal from "../components/Modal";
+
+// "2026-12-09" → "Dec 9". T00:00:00 keeps it in local time
+function formatDay(day) {
+  return new Date(`${day}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 export default function Home() {
   const [me, setMe] = useState(null);
@@ -11,6 +17,7 @@ export default function Home() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [code, setCode] = useState("");
+  const [openModal, setOpenModal] = useState(null); // null, "create" or "join"
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -46,47 +53,78 @@ export default function Home() {
     }
   }
 
+  function closeModal() {
+    setOpenModal(null);
+    setError("");
+  }
+
   return (
-    <div style={{ maxWidth: 560, margin: "40px auto", display: "grid", gap: 32 }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+    <div className="page">
+      <header className="page-header">
+        <button className="corner-btn" onClick={() => supabase.auth.signOut()}>Log out</button>
         <h1>BreadGetter</h1>
-        <div>
-          {me && <span>Hi, {me.display_name} </span>}
-          <button onClick={() => supabase.auth.signOut()}>Log out</button>
-        </div>
+        {me && <p>Hi, {me.display_name}</p>}
       </header>
 
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      <section className="card">
+        <div className="card-header">
+          <h2>My trips</h2>
+          <div className="row" style={{ alignItems: "center" }}>
+            <button onClick={() => setOpenModal("join")}>Join with code</button>
+            <button className="add-btn" onClick={() => setOpenModal("create")}
+              aria-label="Create a trip" title="Create a trip">+</button>
+          </div>
+        </div>
+        {error && !openModal && <p className="error">{error}</p>}
 
-      <section>
-        <h2>My trips</h2>
         {trips.length === 0 ? (
-          <p>No trips yet. Create one or join with a code.</p>
+          <p className="muted">No trips yet. Press + to create one, or join with a code.</p>
         ) : (
-          <ul>
+          <ul className="tiles">
             {trips.map((t) => (
               <li key={t.id}>
-                <Link to={`/trips/${t.id}`}>{t.name}</Link>
-                {t.role === "owner" && " (owner)"}
+                <Link to={`/trips/${t.id}`} className="tile">
+                  <strong>{t.name}</strong>
+                  <span className="muted">
+                    {t.start_date ? `${formatDay(t.start_date)} to ${t.end_date ? formatDay(t.end_date) : "?"}` : "No dates yet"}
+                    {t.role === "owner" && " · host"}
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <form onSubmit={createTrip} style={{ display: "grid", gap: 8 }}>
-        <h2>Create a trip</h2>
-        <input placeholder="Trip name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <label>Start <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-        <label>End <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
-        <button type="submit">Create trip</button>
-      </form>
+      {openModal === "create" && (
+        <Modal title="Create a trip" onClose={closeModal}>
+          <form onSubmit={createTrip} className="stack">
+            {error && <p className="error">{error}</p>}
+            <input placeholder="Trip name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+            <div className="row">
+              <label className="grow">Start <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+              <label className="grow">End <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+            </div>
+            <div className="row">
+              <button type="submit">Create trip</button>
+              <button type="button" onClick={closeModal}>Cancel</button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
-      <form onSubmit={joinTrip} style={{ display: "grid", gap: 8 }}>
-        <h2>Join a trip</h2>
-        <input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} required />
-        <button type="submit">Join</button>
-      </form>
+      {openModal === "join" && (
+        <Modal title="Join a trip" onClose={closeModal}>
+          <form onSubmit={joinTrip} className="stack">
+            {error && <p className="error">{error}</p>}
+            <input placeholder="Invite code" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus />
+            <div className="row">
+              <button type="submit">Join</button>
+              <button type="button" onClick={closeModal}>Cancel</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

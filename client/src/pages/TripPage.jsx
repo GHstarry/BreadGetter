@@ -4,6 +4,8 @@ import { apiFetch } from "../api";
 import Itinerary from "../components/Itinerary";
 import Expenses from "../components/Expenses";
 import Activity from "../components/Activity";
+import Balances from "../components/Balances";
+import TripSettings from "../components/TripSettings";
 
 // "2026-12-09" -> "12/09/2026". Splits the string instead of using Date so the day can't shift with time zones
 function formatDate(iso) {
@@ -16,7 +18,8 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [activityVersion, setActivityVersion] = useState(0); // bumped after expense changes
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [version, setVersion] = useState(0); // bumped after any expense/payment change, so every money section reloads
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,9 +37,16 @@ export default function TripPage() {
     try {
       await apiFetch(`/api/trips/${tripId}/members/${member.id}`, { method: "DELETE" });
       setTrip((t) => ({ ...t, members: t.members.filter((m) => m.id !== member.id) }));
+      setVersion((v) => v + 1); // balances now show them as "left the trip"
     } catch (err) {
       alert(err.message);
     }
+  }
+
+  // Throws on failure so the settings modal can show the error
+  async function renameTrip(name) {
+    const updated = await apiFetch(`/api/trips/${tripId}`, { method: "PATCH", body: JSON.stringify({ name }) });
+    setTrip((t) => ({ ...t, name: updated.name }));
   }
 
   async function deleteTrip() {
@@ -59,55 +69,51 @@ export default function TripPage() {
   }
   if (!trip) return <p style={{ textAlign: "center" }}>Loading...</p>;
 
-  return (
-    <div style={{ maxWidth: 560, margin: "40px auto", display: "grid", gap: 24 }}>
-      <Link to="/">← My trips</Link>
-      <div>
-        <h1>{trip.name}</h1>
-        {trip.start_date && <p>{formatDate(trip.start_date)} to {trip.end_date ? formatDate(trip.end_date) : "?"}</p>}
-      </div>
+  const bump = () => setVersion((v) => v + 1);
 
-      <section>
-        <h2>Invite friends</h2>
+  return (
+    <div className="page">
+      <header className="page-header">
+        <Link to="/" className="back">← My trips</Link>
+        <button className="icon-btn corner-btn" onClick={() => setSettingsOpen(true)}
+          aria-label="Trip settings" title="Trip settings">⚙&#xFE0E;</button>
+        <h1>{trip.name}</h1>
         <p>
-          Share this code: <code style={{ fontSize: 20 }}>{trip.invite_code}</code>{" "}
+          Trip code: <code>{trip.invite_code}</code>{" "}
           <button onClick={copyCode}>{copied ? "Copied!" : "Copy"}</button>
         </p>
-      </section>
+        {trip.start_date && (
+          <p className="muted" style={{ marginTop: 6 }}>
+            {formatDate(trip.start_date)} to {trip.end_date ? formatDate(trip.end_date) : "?"}
+          </p>
+        )}
+      </header>
 
-      <section>
-        <h2>Members ({trip.members.length})</h2>
-        <ul>
-          {trip.members.map((m) => (
-            <li key={m.id}>
-              {m.display_name}
-              {m.role === "owner" && " (owner)"}
-              {/* Only the host sees Kick, and never next to an owner */}
-              {trip.myRole === "owner" && m.role !== "owner" && (
-                <button onClick={() => kick(m)} style={{ marginLeft: 8 }}>Kick</button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="trip-grid">
+        <Expenses
+          tripId={trip.id}
+          members={trip.members}
+          myId={trip.myId}
+          startDate={trip.start_date}
+          endDate={trip.end_date}
+          version={version}
+          onChange={bump}
+        />
+        <Balances tripId={trip.id} version={version} onChange={bump} />
+      </div>
 
       <Itinerary tripId={trip.id} startDate={trip.start_date} endDate={trip.end_date} />
 
-      <Expenses
-        tripId={trip.id}
-        members={trip.members}
-        myId={trip.myId}
-        startDate={trip.start_date}
-        endDate={trip.end_date}
-        onChange={() => setActivityVersion((v) => v + 1)}
-      />
+      <Activity tripId={trip.id} version={version} />
 
-      <Activity tripId={trip.id} version={activityVersion} />
-
-      {trip.myRole === "owner" && (
-        <section>
-          <button onClick={deleteTrip} style={{ color: "crimson" }}>Delete trip</button>
-        </section>
+      {settingsOpen && (
+        <TripSettings
+          trip={trip}
+          onClose={() => setSettingsOpen(false)}
+          onKick={kick}
+          onRename={renameTrip}
+          onDelete={deleteTrip}
+        />
       )}
     </div>
   );

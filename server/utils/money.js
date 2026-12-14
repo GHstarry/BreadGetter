@@ -1,3 +1,5 @@
+export const MAX_CENTS = 100_000_000; // $1,000,000, upper limit for any amount
+
 // Split amountCents evenly between userIds (pass them in trip join order).
 // Cents that don't divide evenly go to the payer, so nobody else ever pays extra.
 // If the payer isn't in the split, the earliest-joined people get 1 extra cent each.

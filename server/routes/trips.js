@@ -5,6 +5,8 @@ import { requireTripMember } from "../middleware/requireTripMember.js";
 import itineraryRouter from "./itinerary.js";
 import expensesRouter from "./expenses.js";
 import activityRouter from "./activity.js";
+import balancesRouter from "./balances.js";
+import paymentsRouter from "./payments.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -104,6 +106,25 @@ router.get("/:tripId", requireTripMember, async (req, res) => {
   });
 });
 
+// PATCH /api/trips/:tripId to rename a trip (owner only)
+router.patch("/:tripId", requireTripMember, async (req, res) => {
+  if (req.membership.role !== "owner") {
+    return res.status(403).json({ error: "Only the host can rename this trip" });
+  }
+  const name = String(req.body?.name ?? "").trim();
+  if (!name) return res.status(400).json({ error: "Trip name is required" });
+  if (name.length > 100) return res.status(400).json({ error: "Trip name is too long" });
+
+  const { data, error } = await supabase
+    .from("trips")
+    .update({ name })
+    .eq("id", req.params.tripId)
+    .select("name")
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+});
+
 // DELETE /api/trips/:tripId to delete a trip (owner only)
 router.delete("/:tripId", requireTripMember, async (req, res) => {
   if (req.membership.role !== "owner") {
@@ -152,4 +173,6 @@ router.delete("/:tripId/members/:userId", requireTripMember, async (req, res) =>
 router.use("/:tripId/itinerary", requireTripMember, itineraryRouter);
 router.use("/:tripId/expenses", requireTripMember, expensesRouter);
 router.use("/:tripId/activity", requireTripMember, activityRouter);
+router.use("/:tripId/balances", requireTripMember, balancesRouter);
+router.use("/:tripId/payments", requireTripMember, paymentsRouter);
 export default router;

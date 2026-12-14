@@ -65,22 +65,22 @@ export default function Activity({ tripId, version }) {
   }, [tripId, version]);
 
   return (
-    <section>
-      <h2>Recent activity</h2>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {entries.length === 0 && <p>Nothing yet.</p>}
-      <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 10 }}>
+    <section className="card activity">
+      <div className="card-header"><h2>Activity</h2></div>
+      {error && <p className="error">{error}</p>}
+      {entries.length === 0 && <p className="muted">Nothing yet.</p>}
+      <ul className="list card-scroll" style={{ gap: 10 }}>
         {entries.map((e) => (
           <li key={e.id}>
             {e.user_name} {VERBS[e.action]} "{e.description}" ({formatMoney(e.amount_cents, e.currency)})
-            <span style={{ fontSize: 13, opacity: 0.6 }}>
+            <span className="time" style={{ opacity: 0.6 }}>
               {" · "}
               {new Date(e.created_at).toLocaleString(undefined, {
                 month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
               })}
             </span>
             {changeLines(e).map((line, i) => (
-              <div key={i} style={{ fontSize: 14, opacity: 0.7, paddingLeft: 16 }}>{line}</div>
+              <div key={i} className="muted" style={{ paddingLeft: 16 }}>{line}</div>
             ))}
           </li>
         ))}
