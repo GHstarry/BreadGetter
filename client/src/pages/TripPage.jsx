@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../api";
+import Itinerary from "../components/Itinerary";
 
 // "2026-12-09" -> "12/09/2026". Splits the string instead of using Date so the day can't shift with time zones
 function formatDate(iso) {
@@ -86,6 +87,8 @@ export default function TripPage() {
           ))}
         </ul>
       </section>
+
+      <Itinerary tripId={trip.id} startDate={trip.start_date} endDate={trip.end_date} />
 
       {trip.myRole === "owner" && (
         <section>

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { supabase } from "../db.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireTripMember } from "../middleware/requireTripMember.js";
+import itineraryRouter from "./itinerary.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -145,4 +146,5 @@ router.delete("/:tripId/members/:userId", requireTripMember, async (req, res) =>
   res.status(204).end();
 });
 
+router.use("/:tripId/itinerary", requireTripMember, itineraryRouter);
 export default router;

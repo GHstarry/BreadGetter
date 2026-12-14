@@ -1,11 +1,10 @@
 import { supabase } from "../db.js";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i; // regex for a UUID
+import { isUuid } from "../utils/validate.js"; 
 
 export async function requireTripMember(req, res, next) {
   const { tripId } = req.params;
 
-  if (!UUID.test(tripId)) return res.status(404).json({ error: "Trip not found" });
+  if (!isUuid(tripId)) return res.status(404).json({ error: "Trip not found" });
 
   const { data, error } = await supabase
     .from("trip_members")
