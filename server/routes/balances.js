@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { supabase } from "../db.js";
 import { computeBalances, settleUp } from "../utils/balances.js";
+import { convertShares } from "../utils/money.js";
 
 const router = Router({ mergeParams: true });
 
@@ -10,23 +11,37 @@ const router = Router({ mergeParams: true });
 router.get("/", async (req, res) => {
   const { tripId } = req.params;
 
-  const { data: expenses, error } = await supabase
-    .from("expenses")
-    .select("paid_by, amount_cents, expense_splits(user_id, share_cents)")
-    .eq("trip_id", tripId);
-  if (error) return res.status(500).json({ error: error.message });
-
   const { data: members, error: membersError } = await supabase
     .from("trip_members")
     .select("user_id, joined_at, trips(base_currency)")
     .eq("trip_id", tripId)
     .order("joined_at");
   if (membersError) return res.status(500).json({ error: membersError.message });
+  const currency = members[0]?.trips?.base_currency ?? "USD";
+  const memberIds = members.map((m) => m.user_id);
 
-  const totals = computeBalances(expenses.map((e) => ({ ...e, splits: e.expense_splits })));
+  const { data: expenses, error } = await supabase
+    .from("expenses")
+    .select("paid_by, amount_cents, base_amount_cents, expense_splits(user_id, share_cents)")
+    .eq("trip_id", tripId);
+  if (error) return res.status(500).json({ error: error.message });
+
+  // Join order for the penny rule: members first, then people who left (by id, so it never changes)
+  const rank = (id) => (memberIds.includes(id) ? memberIds.indexOf(id) : Infinity);
+  const byJoinOrder = (a, b) => rank(a.user_id) - rank(b.user_id) || a.user_id.localeCompare(b.user_id);
+
+  // Everything in the trip's base currency: the stored converted total, and shares of it
+  const totals = computeBalances(
+    expenses.map((e) => ({
+      paid_by: e.paid_by,
+      amount_cents: e.base_amount_cents,
+      splits: convertShares(
+        [...e.expense_splits].sort(byJoinOrder), e.amount_cents, e.base_amount_cents, currency, e.paid_by
+      ),
+    }))
+  );
 
   // Current members show up even with no expenses yet (balance 0)
-  const memberIds = members.map((m) => m.user_id);
   for (const id of memberIds) totals[id] ||= { paid_cents: 0, owed_cents: 0, net_cents: 0 };
 
   // Names for everyone, including people who left but still have expenses
@@ -56,7 +71,7 @@ router.get("/", async (req, res) => {
     amount_cents: p.amount_cents,
   }));
 
-  res.json({ currency: members[0]?.trips?.base_currency ?? "USD", balances, payments });
+  res.json({ currency, balances, payments });
 });
 
 export default router;
